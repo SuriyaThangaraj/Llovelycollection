@@ -1,9 +1,13 @@
 const express = require('express');
-const mongoose = require('mongoose');
 const cors = require('cors');
-const dovenv = require('dotenv');
+const dotenv = require('dotenv');
+const connectDB = require('./config/db');
+const userRoutes = require('./routes/userRoutes');
+const productRoutes = require('./routes/productRoutes');
 
-dovenv.config();
+dotenv.config();
+
+connectDB();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -15,10 +19,8 @@ app.get('/', (req, res) => {
   res.send('Lovely Collection API is running');
 });
 
-// Database Connection
-mongoose.connect(process.env.MONGODB_URI)
-  .then(() => console.log('MongoDB Connected'))
-  .catch(err => console.log(err));
+app.use('/api/users', userRoutes);
+app.use('/api/products', productRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
