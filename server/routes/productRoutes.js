@@ -44,6 +44,7 @@ router.post('/', protect, admin, async (req, res) => {
         image,
         brand,
         category,
+        categoryImage,
         countInStock
     } = req.body;
 
@@ -63,6 +64,7 @@ router.post('/', protect, admin, async (req, res) => {
             image,
             brand,
             category,
+            categoryImage,
             countInStock,
             numReviews: 0,
             description

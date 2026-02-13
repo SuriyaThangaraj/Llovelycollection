@@ -1,57 +1,91 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import CollectionCard from '../components/CollectionCard';
 import { Link } from 'react-router-dom';
+import axios from 'axios';
 import CategoryCircles from '../components/CategoryCircles';
 import BottomNav from '../components/BottomNav';
+import ProductCard from '../components/ProductCard';
+import { API_URL } from '../config';
 
 const HomePage = () => {
-    // Images fetched from Unsplash to match the aesthetic (reusing placeholders for this demo if needed, but aiming for accuracy)
-    const collections = [
-        { id: 1, title: 'Linen Collection', image: '/images/rn-image_picker_lib_temp_01c94e8c-fc5c-4608-a3c9-bd34a425b0f3.jpg.jpeg', link: '/shop?category=linen', size: 'large' },
-        { id: 2, title: 'Corduroy Shirts', image: '/images/rn-image_picker_lib_temp_04e92fb6-daaf-4c21-a8f4-0712f295c738.jpg.jpeg', link: '/shop?category=corduroy' },
-        { id: 3, title: 'Streetwear', image: '/images/rn-image_picker_lib_temp_1e76a815-c6ff-4815-b877-536f3a94c8bb.jpg.jpeg', link: '/shop?category=streetwear' },
-        { id: 4, title: 'Plain Shirts', image: '/images/rn-image_picker_lib_temp_221d5ca3-e332-4b22-bc6f-ab2ab58df2a0.jpg.jpeg', link: '/shop?category=plain' },
-        { id: 5, title: 'Premium Tees', image: '/images/rn-image_picker_lib_temp_4e4ae9ff-4d52-430f-ba4f-02f1b4bc445d.jpg (1).jpeg', link: '/shop?category=tees' },
-    ];
+    const [products, setProducts] = useState([]);
+    const [categories, setCategories] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                const { data } = await axios.get(`${API_URL}/products`);
+                setProducts(data);
+
+                // Extract unique categories and assign the first product image as the category image
+                const uniqueCats = {};
+                data.forEach(product => {
+                    // If category doesn't exist yet, OR if this product has a categoryImage (taking precedence)
+                    if (!uniqueCats[product.category] || (product.categoryImage && !uniqueCats[product.category].hasExplicitImage)) {
+                        uniqueCats[product.category] = {
+                            name: product.category,
+                            // Use categoryImage if available, otherwise fallback to product image
+                            image: product.categoryImage || product.image,
+                            link: `/shop?category=${product.category}`,
+                            hasExplicitImage: !!product.categoryImage // Mark if we found a real category image
+                        };
+                    }
+                });
+                setCategories(Object.values(uniqueCats));
+            } catch (error) {
+                console.error("Error fetching products:", error);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchData();
+    }, []);
 
     return (
         <div className="bg-white pb-20 md:pb-0">
             {/* Category Circles (Mobile) */}
             <div className="md:hidden">
-                <CategoryCircles />
+                <CategoryCircles categories={categories} />
             </div>
+
             {/* Hero Section */}
-            {/* Hero Section */}
-            <section className="relative h-screen w-full overflow-hidden">
+            <section className="relative h-[70vh] w-full overflow-hidden">
+                {/* Use a static hero image or the first product image if available, else placeholder */}
                 <img
-                    src="/images/rn-image_picker_lib_temp_221d5ca3-e332-4b22-bc6f-ab2ab58df2a0.jpg.jpeg"
+                    src={products.length > 0 ? (products[0].image.startsWith('/uploads') ? `${API_URL.replace('/api', '')}${products[0].image}` : products[0].image) : "https://images.unsplash.com/photo-1483985988355-763728e1935b?q=80&w=2070&auto=format&fit=crop"}
                     alt="Hero Fashion"
                     className="absolute inset-0 w-full h-full object-cover"
                 />
 
-                {/* No heavy dark overlay in reference, but maybe a slight gradient for text readability at bottom? 
-                    Reference shows clear image. Text is small white.
-                    We'll use a very subtle gradient at bottom.
-                */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-80" />
+                <div className="absolute inset-0 bg-black/30" />
 
-                <div className="relative z-10 h-full flex flex-col items-center justify-end text-center text-white pb-32">
-
+                <div className="relative z-10 h-full flex flex-col items-center justify-center text-center text-white px-4">
+                    <motion.h1
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="text-4xl md:text-6xl font-serif font-bold mb-4"
+                    >
+                        Lovely Collection
+                    </motion.h1>
                     <motion.p
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.8 }}
-                        className="text-base md:text-lg font-medium tracking-wide drop-shadow-md"
+                        transition={{ delay: 0.2 }}
+                        className="text-lg md:text-xl font-medium tracking-wide mb-8"
                     >
-                        ft.Italian Textured full Sleeves
+                        Discover the latest trends
                     </motion.p>
+                    <Link to="/shop" className="bg-white text-black px-8 py-3 rounded-full font-bold hover:bg-gray-100 transition-colors">
+                        Shop Now
+                    </Link>
                 </div>
             </section>
 
             {/* Floating WhatsApp Button */}
             <a
-                href="https://wa.me/1234567890" // Replace with real number
+                href="https://wa.me/1234567890"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="fixed bottom-6 right-6 z-50 bg-[#25D366] text-white p-3 rounded-full shadow-lg hover:scale-110 transition-transform duration-300"
@@ -68,23 +102,23 @@ const HomePage = () => {
             </a>
 
 
-            {/* Collections Grid */}
+            {/* Latest Arrivals Grid */}
             <section className="container mx-auto px-4 py-20">
                 <div className="text-center mb-16">
-                    <h2 className="text-4xl font-serif font-bold mb-4">Curated Collections</h2>
-                    <p className="text-gray-500 max-w-lg mx-auto">Explore our finest selections, crafted with precision and style for the modern individual.</p>
+                    <h2 className="text-4xl font-serif font-bold mb-4">Latest Arrivals</h2>
+                    <p className="text-gray-500 max-w-lg mx-auto">Explore our newest additions, crafted with style and quality.</p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {collections.map((col) => (
-                        <CollectionCard
-                            key={col.id}
-                            title={col.title}
-                            image={col.image}
-                            link={col.link}
-                            size={col.size}
-                        />
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-6">
+                    {products.slice(0, 8).map((product) => (
+                        <ProductCard key={product._id} product={product} />
                     ))}
+                </div>
+
+                <div className="text-center mt-12">
+                    <Link to="/shop" className="inline-block border border-black px-8 py-3 uppercase tracking-widest text-sm font-bold hover:bg-black hover:text-white transition-colors">
+                        View All Products
+                    </Link>
                 </div>
             </section>
 

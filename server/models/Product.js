@@ -39,6 +39,10 @@ const productSchema = mongoose.Schema(
             type: String,
             required: true,
         },
+        categoryImage: {
+            type: String,
+            required: false,
+        },
         description: {
             type: String,
             required: true,

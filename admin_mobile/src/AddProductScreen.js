@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Image, Platform } from 'react-native';
 import axios from 'axios';
+import * as ImagePicker from 'expo-image-picker';
 import { API_URL } from './config';
 
 const categories = ['New Arrivals', 'Linen', 'Corduroy', 'Streetwear', 'Other'];
 
-const AddProductScreen = ({ user, onLogout }) => {
+const AddProductScreen = ({ user }) => {
     const [name, setName] = useState('');
-    const [image, setImage] = useState('');
+    const [image, setImage] = useState(null); // Stores the local URI of the selected image
+    const [categoryImage, setCategoryImage] = useState(null); // New state for category image
+    const [uploading, setUploading] = useState(false);
     const [brand, setBrand] = useState('Lovely Collection');
     const [selectedCategory, setSelectedCategory] = useState(categories[0]);
     const [customCategory, setCustomCategory] = useState('');
@@ -23,9 +26,35 @@ const AddProductScreen = ({ user, onLogout }) => {
         ? (parseFloat(mrp) - (parseFloat(mrp) * parseFloat(discount) / 100)).toFixed(2)
         : mrp;
 
+    const pickImage = async () => {
+        let result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            aspect: [4, 3],
+            quality: 1,
+        });
+
+        if (!result.canceled) {
+            setImage(result.assets[0].uri);
+        }
+    };
+
+    const pickCategoryImage = async () => {
+        let result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            aspect: [1, 1], // Square aspect ratio for category circles
+            quality: 1,
+        });
+
+        if (!result.canceled) {
+            setCategoryImage(result.assets[0].uri);
+        }
+    };
+
     const handleCreate = async () => {
         if (!name || !image || !mrp || !description) {
-            Alert.alert('Error', 'Please fill required fields');
+            Alert.alert('Error', 'Please fill required fields (including image)');
             return;
         }
 
@@ -33,6 +62,44 @@ const AddProductScreen = ({ user, onLogout }) => {
 
         setLoading(true);
         try {
+            // Helper to upload a single image
+            const uploadSingleImage = async (uri) => {
+                const formData = new FormData();
+                if (Platform.OS === 'web') {
+                    const res = await fetch(uri);
+                    const blob = await res.blob();
+                    formData.append('image', blob, 'image.jpg');
+                } else {
+                    formData.append('image', {
+                        uri: uri,
+                        name: 'image.jpg',
+                        type: 'image/jpeg',
+                    });
+                }
+
+                const uploadConfig = {
+                    headers: {
+                        'Content-Type': 'multipart/form-data',
+                    },
+                };
+
+                const { data } = await axios.post(`${API_URL}/upload`, formData, uploadConfig);
+                return `${API_URL.replace('/api', '')}${data}`;
+            };
+
+            // 1. Upload Product Image
+            setUploading(true);
+            const imageUrl = await uploadSingleImage(image);
+
+            // 2. Upload Category Image (only if 'Other' is selected and image is picked)
+            let categoryImageUrl = '';
+            if (selectedCategory === 'Other' && categoryImage) {
+                categoryImageUrl = await uploadSingleImage(categoryImage);
+            }
+
+            setUploading(false);
+
+            // 3. Create Product
             const config = {
                 headers: {
                     Authorization: `Bearer ${user.token}`,
@@ -43,7 +110,8 @@ const AddProductScreen = ({ user, onLogout }) => {
                 `${API_URL}/products`,
                 {
                     name,
-                    image,
+                    image: imageUrl,
+                    categoryImage: categoryImageUrl, // Send this to backend
                     brand,
                     category: typeToSave,
                     description,
@@ -58,33 +126,37 @@ const AddProductScreen = ({ user, onLogout }) => {
             Alert.alert('Success', 'Product Created Successfully');
             // Reset form
             setName('');
+            setImage(null);
+            setCategoryImage(null);
+            setCustomCategory('');
             setMrp('');
             setDiscount('');
             setDescription('');
         } catch (error) {
+            console.error(error);
             Alert.alert('Error', error.response?.data?.message || 'Failed to create product');
         } finally {
             setLoading(false);
+            setUploading(false);
         }
     };
 
     return (
         <View style={styles.mainContainer}>
-            <View style={styles.header}>
-                <Text style={styles.headerTitle}>Admin Dashboard</Text>
-                <TouchableOpacity onPress={onLogout}>
-                    <Text style={styles.logoutText}>Logout</Text>
-                </TouchableOpacity>
-            </View>
-
             <ScrollView contentContainerStyle={styles.scrollContent}>
-                <Text style={styles.sectionTitle}>Add New Product</Text>
+                <Text style={styles.sectionTitle}>Product Details</Text>
 
                 <Text style={styles.label}>Product Name</Text>
                 <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="e.g. Red Linen Shirt" />
 
-                <Text style={styles.label}>Image URL</Text>
-                <TextInput style={styles.input} value={image} onChangeText={setImage} placeholder="https://..." />
+                <Text style={styles.label}>Product Image</Text>
+                <TouchableOpacity onPress={pickImage} style={styles.imagePicker}>
+                    {image ? (
+                        <Image source={{ uri: image }} style={styles.imagePreview} />
+                    ) : (
+                        <Text style={styles.imagePickerText}>+ Upload Image</Text>
+                    )}
+                </TouchableOpacity>
 
                 <Text style={styles.label}>Category (Type)</Text>
                 <View style={styles.categoryRow}>
@@ -105,84 +177,75 @@ const AddProductScreen = ({ user, onLogout }) => {
                         onChangeText={setCustomCategory}
                         placeholder="Enter custom type"
                     />
+
+                    <Text style={styles.label}>Category Image (Optional - for Client Home)</Text>
+                    <TouchableOpacity onPress={pickCategoryImage} style={styles.imagePicker}>
+                        {categoryImage ? (
+                            <Image source={{ uri: categoryImage }} style={styles.imagePreview} />
+                        ) : (
+                            <Text style={styles.imagePickerText}>+ Upload Category Image</Text>
+                        )}
+                    </TouchableOpacity>
+                    </>
                 )}
 
-                <View style={styles.row}>
-                    <View style={styles.half}>
-                        <Text style={styles.label}>MRP (Rate)</Text>
-                        <TextInput style={styles.input} value={mrp} onChangeText={setMrp} keyboardType="numeric" placeholder="2000" />
-                    </View>
-                    <View style={styles.half}>
-                        <Text style={styles.label}>Discount (%)</Text>
-                        <TextInput style={styles.input} value={discount} onChangeText={setDiscount} keyboardType="numeric" placeholder="10" />
-                    </View>
+            <View style={styles.row}>
+                <View style={styles.half}>
+                    <Text style={styles.label}>MRP (Rate)</Text>
+                    <TextInput style={styles.input} value={mrp} onChangeText={setMrp} keyboardType="numeric" placeholder="2000" />
                 </View>
-
-                <Text style={styles.label}>Final Selling Price</Text>
-                <View style={styles.priceBox}>
-                    <Text style={styles.priceText}>₹ {finalPrice || '0'}</Text>
+                <View style={styles.half}>
+                    <Text style={styles.label}>Discount (%)</Text>
+                    <TextInput style={styles.input} value={discount} onChangeText={setDiscount} keyboardType="numeric" placeholder="10" />
                 </View>
+            </View>
 
-                <Text style={styles.label}>Stock Quantity</Text>
-                <TextInput style={styles.input} value={stock} onChangeText={setStock} keyboardType="numeric" />
+            <Text style={styles.label}>Final Selling Price</Text>
+            <View style={styles.priceBox}>
+                <Text style={styles.priceText}>₹ {finalPrice || '0'}</Text>
+            </View>
 
-                <Text style={styles.label}>Description</Text>
-                <TextInput
-                    style={[styles.input, styles.textArea]}
-                    value={description}
-                    onChangeText={setDescription}
-                    multiline
-                    numberOfLines={4}
-                    placeholder="Product details..."
-                />
+            <Text style={styles.label}>Stock Quantity</Text>
+            <TextInput style={styles.input} value={stock} onChangeText={setStock} keyboardType="numeric" />
 
-                <TouchableOpacity style={styles.createButton} onPress={handleCreate} disabled={loading}>
-                    {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.createButtonText}>Post Product</Text>}
-                </TouchableOpacity>
-            </ScrollView>
-        </View>
+            <Text style={styles.label}>Description</Text>
+            <TextInput
+                style={[styles.input, styles.textArea]}
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                numberOfLines={4}
+                placeholder="Product details..."
+            />
+
+            <TouchableOpacity style={styles.createButton} onPress={handleCreate} disabled={loading || uploading}>
+                {loading || uploading ? <ActivityIndicator color="#fff" /> : <Text style={styles.createButtonText}>Post Product</Text>}
+            </TouchableOpacity>
+        </ScrollView>
+        </View >
     );
 };
 
 const styles = StyleSheet.create({
     mainContainer: {
         flex: 1,
-        backgroundColor: '#f8f9fa',
-    },
-    header: {
-        paddingTop: 50,
-        paddingBottom: 20,
-        paddingHorizontal: 20,
-        backgroundColor: '#fff',
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderBottomWidth: 1,
-        borderBottomColor: '#eee',
-    },
-    headerTitle: {
-        fontSize: 20,
-        fontWeight: 'bold',
-    },
-    logoutText: {
-        color: 'red',
-        fontWeight: '600',
+        backgroundColor: '#F4F4F4',
     },
     scrollContent: {
         padding: 20,
     },
     sectionTitle: {
-        fontSize: 22,
+        fontSize: 20,
         fontWeight: 'bold',
         marginBottom: 20,
-        color: '#333',
+        color: '#001F3F',
     },
     label: {
         fontSize: 14,
-        color: '#666',
+        color: '#333',
         marginBottom: 5,
         marginTop: 10,
-        fontWeight: '500',
+        fontWeight: '600',
     },
     input: {
         backgroundColor: '#fff',
@@ -191,6 +254,26 @@ const styles = StyleSheet.create({
         borderRadius: 8,
         padding: 12,
         fontSize: 16,
+    },
+    imagePicker: {
+        backgroundColor: '#e0e0e0',
+        height: 150,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: '#ccc',
+        borderStyle: 'dashed',
+    },
+    imagePickerText: {
+        color: '#666',
+        fontSize: 16,
+        fontWeight: 'bold',
+    },
+    imagePreview: {
+        width: '100%',
+        height: '100%',
+        borderRadius: 8,
     },
     textArea: {
         height: 100,
@@ -213,10 +296,10 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         paddingHorizontal: 16,
         borderRadius: 20,
-        backgroundColor: '#e9ecef',
+        backgroundColor: '#e0e0e0',
     },
     catChipActive: {
-        backgroundColor: '#000',
+        backgroundColor: '#001F3F',
     },
     catText: {
         color: '#333',
@@ -226,32 +309,25 @@ const styles = StyleSheet.create({
         color: '#fff',
     },
     priceBox: {
-        backgroundColor: '#e8f5e9',
+        backgroundColor: '#fff',
         padding: 15,
         borderRadius: 8,
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#c8e6c9',
+        borderColor: '#001F3F',
     },
     priceText: {
         fontSize: 24,
         fontWeight: 'bold',
-        color: '#2e7d32',
+        color: '#001F3F',
     },
     createButton: {
-        backgroundColor: '#000',
+        backgroundColor: '#001F3F',
         padding: 18,
         borderRadius: 8,
         alignItems: 'center',
         marginTop: 30,
-        marginBottom: 30,
-        shadowColor: "#000",
-        shadowOffset: {
-            width: 0,
-            height: 2,
-        },
-        shadowOpacity: 0.25,
-        shadowRadius: 3.84,
+        marginBottom: 50,
         elevation: 5,
     },
     createButtonText: {
